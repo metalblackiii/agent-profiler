@@ -16,7 +16,7 @@ These two are not the same thing. Confusing them is the largest recurring source
 
 **Inference.** A single request to the remote Anthropic API. Something that costs money, takes wall-clock time, and ends with the model returning a response. Has a `requestId` — one per API round-trip. Whatever content the model returned (thinking, text, tool_use, or any combination) belongs to that one inference and shares its `requestId`. **The state layer mirrors API round-trips 1:1: one `inference` span per distinct `requestId` within a slice**, regardless of what content kinds the response contained. A response with `[thinking, text, tool_use]` is one inference, not three. *How* that inference is rendered (waterfall bar, chat bubble, both, neither) is a UI decision driven by `has_*` flags and the events list — the state layer is content-kind-agnostic.
 
-The canonical predicate for "an assistant record that counts" is `isCanonicalAssistantRecord` (`type === 'assistant'`, `!isApiErrorMessage`, has `message.usage`, has non-empty `requestId`). It gates both the inference emitter *and* token dedupe (`dedupeUsagesByRequestId` in `lib/traces/traces.js`) — `inferences.length` equals `agent_trace.turn.request_count` by construction. Drift here recreates the count discrepancy on any turn with API errors.
+The canonical predicate for "an assistant record that counts" is `isCanonicalAssistantRecord` (`type === 'assistant'`, `!isApiErrorMessage`, has `message.usage`, has non-empty `requestId`). It gates both the inference emitter *and* token dedupe (`dedupeUsagesByRequestId` in `lib/claude-code/traces.js`) — `inferences.length` equals `agent_trace.turn.request_count` by construction. Drift here recreates the count discrepancy on any turn with API errors.
 
 **Tool call (`tool_use` content block).** Local execution on the user's machine — Bash, Read, Edit, Glob, Grep, etc. **Tool calls are not inferences.** They are produced *inside* an assistant response as a content block, but executing them is local — the agent harness runs the command, captures the result, and feeds it back into the *next* inference as added context. A `tool_use` block carries a `requestId` because the inference that emitted it had one; that does not make the local execution itself an API round-trip. A single inference can emit zero, one, or many `tool_use` blocks; each one becomes its own tool span (duration `tool_result.ts − tool_use.ts`), parented under the inference that emitted it.
 
@@ -48,7 +48,7 @@ The canonical predicate for "an assistant record that counts" is `isCanonicalAss
 
 ### 1. The transformer is pure and deterministic
 
-- `lib/traces/traces.js#toTraces(sessionId, bundle)` takes parsed records and returns `TraceSummary[]` — one trace per turn, plus an optional `unattached` trace when Skill-dispatched subagents have no paired tool_use. No I/O. No time-of-day dependence. Same input → same output.
+- `lib/claude-code/traces.js#toTraces(sessionId, bundle)` takes parsed records and returns `TraceSummary[]` — one trace per turn, plus an optional `unattached` trace when Skill-dispatched subagents have no paired tool_use. No I/O. No time-of-day dependence. Same input → same output.
 - All shaping (turn slicing, subagent pairing, token aggregation, attribute naming) lives here.
 - The Vite middleware (`ui/vite-plugin-transcript-api.ts`) and the reader (`lib/traces/transcripts.js`) do nothing but I/O. The transformer does nothing but transform.
 
@@ -136,7 +136,7 @@ Tool-call content is *not* a separate event — it produces a child tool span in
 
 ### 7. Payload hygiene
 
-- Tool inputs/outputs use a smaller cap (log-like content where losing rows is tolerable). Assistant text + reasoning use a larger cap (narrative content where the conclusion matters; thinking blocks routinely run 5–20 KB and a small cap would mangle them). Actual constants live in `lib/traces/traces.js`.
+- Tool inputs/outputs use a smaller cap (log-like content where losing rows is tolerable). Assistant text + reasoning use a larger cap (narrative content where the conclusion matters; thinking blocks routinely run 5–20 KB and a small cap would mangle them). Actual constants live in `lib/claude-code/traces.js`.
 - `truncate(value, max)` accepts a per-call cap; callers pick the right constant.
 - No `console.log` on the hot read path.
 

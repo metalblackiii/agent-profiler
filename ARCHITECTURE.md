@@ -37,7 +37,7 @@ Stateless and deterministic. Restart any time.
 │                       └─► getAllTraces()     │
 │                            └─► getTracesForFile()
 │                                 ├─► readTranscript()   (lib/traces/transcripts.js)
-│                                 └─► toTraces()         (lib/traces/traces.js)
+│                                 └─► toTraces()         (lib/claude-code/traces.js)
 │                                                        └─► TraceSummary[]
 └──────────────────────────────────────────────┘
                                                 │
@@ -133,7 +133,7 @@ These are the rules most often violated by drive-by changes. The exhaustive list
 
 ### Token attribution
 
-Every turn root and every `subagent:<type>` span carries token aggregates deduped by `requestId` — a single API response emits multiple JSONL rows with identical `usage`, and summing per row inflates totals 2-3×. `dedupeUsagesByRequestId` in `lib/traces/traces.js` sums each distinct request exactly once. The same predicate (`isCanonicalAssistantRecord`) gates both inference emission and dedupe, so `inferences.length === turn.request_count` by construction.
+Every turn root and every `subagent:<type>` span carries token aggregates deduped by `requestId` — a single API response emits multiple JSONL rows sharing a `requestId`, and summing per row inflates totals 2-3×. `dedupeUsagesByRequestId` in `lib/claude-code/traces.js` counts each distinct request exactly once, using the row with the most output tokens: main-thread rows repeat the final `usage`, but subagent rows carry a running `output_tokens` total, so the first row undercounts (`finalUsage`). Inference spans pick their `usage` the same way. The same predicate (`isCanonicalAssistantRecord`) gates both inference emission and dedupe, so `inferences.length === turn.request_count` by construction.
 
 | Granularity | Captured directly |
 | --- | --- |

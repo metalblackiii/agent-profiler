@@ -54,9 +54,10 @@ function startCli(extraArgs = []) {
 /**
  * Tiny GET helper using node:http (no external deps).
  * @param {string} url
+ * @param {number} [timeoutMs]
  * @returns {Promise<{ status: number, headers: import('node:http').IncomingHttpHeaders, body: string }>}
  */
-async function get(url) {
+async function get(url, timeoutMs = 3000) {
   const { default: http } = await import('node:http');
   return new Promise((resolve, reject) => {
     const req = http.get(url, (res) => {
@@ -68,7 +69,7 @@ async function get(url) {
       res.on('end', () => resolve({ status: res.statusCode ?? 0, headers: res.headers, body }));
     });
     req.on('error', reject);
-    req.setTimeout(3000, () => req.destroy(new Error(`GET ${url} timed out`)));
+    req.setTimeout(timeoutMs, () => req.destroy(new Error(`GET ${url} timed out`)));
   });
 }
 
@@ -118,14 +119,21 @@ test('boots, answers /api/health, shuts down cleanly on SIGTERM', async () => {
   }
 });
 
+// WHY: /api/traces parses this machine's real session transcripts on a cold
+// cache, and its duration grows with local history (4.3 s on 2026-10-18).
+const TRACES_TIMEOUT_MS = 30_000;
+
 test('/api/traces?sessionId= filters to a direct-id lookup instead of the recency window', async () => {
   const { proc, port } = await startCli();
   try {
-    const unfiltered = await get(`http://localhost:${port}/api/traces`);
+    const unfiltered = await get(`http://localhost:${port}/api/traces`, TRACES_TIMEOUT_MS);
     assert.equal(unfiltered.status, 200);
     const allTraces = JSON.parse(unfiltered.body).traces;
 
-    const miss = await get(`http://localhost:${port}/api/traces?sessionId=does-not-exist-anywhere`);
+    const miss = await get(
+      `http://localhost:${port}/api/traces?sessionId=does-not-exist-anywhere`,
+      TRACES_TIMEOUT_MS,
+    );
     assert.equal(miss.status, 200);
     const missJson = JSON.parse(miss.body);
     assert.deepEqual(missJson.traces, []);
@@ -146,6 +154,7 @@ test('/api/traces?sessionId= filters to a direct-id lookup instead of the recenc
     const realId = allTraces[0].sessionId;
     const match = await get(
       `http://localhost:${port}/api/traces?sessionId=${encodeURIComponent(realId)}`,
+      TRACES_TIMEOUT_MS,
     );
     assert.equal(match.status, 200);
     /** @type {any[]} */

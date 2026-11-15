@@ -50,7 +50,7 @@ The canonical predicate for "an assistant record that counts" is `isCanonicalAss
 
 - `lib/claude-code/traces.js#toTraces(sessionId, bundle)` takes parsed records and returns `TraceSummary[]` — one trace per turn, plus an optional `unattached` trace when Skill-dispatched subagents have no paired tool_use. No I/O. No time-of-day dependence. Same input → same output.
 - All shaping (turn slicing, subagent pairing, token aggregation, attribute naming) lives here.
-- The Vite middleware (`ui/vite-plugin-transcript-api.ts`) and the reader (`lib/traces/transcripts.js`) do nothing but I/O. The transformer does nothing but transform.
+- The Vite middleware (`ui/vite-plugin-transcript-api.ts`) and the readers (`lib/<harness>/transcripts.js`) do nothing but I/O. The transformer does nothing but transform.
 
 ### 2. Deterministic subagent pairing
 
@@ -77,7 +77,7 @@ Anything else is forbidden. Pair via structural links only: `parentUuid` chain, 
 
 ### 3. Read tolerance
 
-- `lib/traces/transcripts.js#readJsonl` must survive being run while Claude Code is appending. Two rules:
+- Each adapter's `readJsonl` (`lib/<harness>/transcripts.js`) must survive being run while the harness is appending. Two rules:
   - Drop any trailing chunk that doesn't end in `\n` (partial write).
   - Per-line try/catch — one bad record never fails the whole session.
 - No warnings on skipped lines. The read path is hot; noise isn't useful.
@@ -156,11 +156,17 @@ Tool-call content is *not* a separate event — it produces a child tool span in
 ## File layout
 
 ```
-lib/traces/
+lib/adapters/
+  registry.js                       ADAPTERS list; runTransform stamps harness + traceId prefix
+lib/<harness>/                      one per harness: claude-code, codex, pi
+  index.js                          adapter object: discover / read / transform
   sessions.js                       listSessions — discover SessionFile[] on disk
   transcripts.js                    readTranscript — parse main + subagent JSONL
   traces.js                         pure transformer: transcript → Turn | UnattachedGroup
-  store.js                          mtime+size cache + public query API
+lib/traces/
+  store.js                          mtime+size cache + public query API, across adapters
+  api-handler.js                    tracesHandler / transcriptHandler
+  types.d.ts                        shared wire-format types
 ui/
   vite.config.ts                    plugins: [react(), transcriptApi()]
   vite-plugin-transcript-api.ts     Node-only middleware for /api/traces

@@ -36,8 +36,8 @@ Stateless and deterministic. Restart any time.
 │   /api/traces  ──►  tracesHandler            │
 │                       └─► getAllTraces()     │
 │                            └─► getTracesForFile()
-│                                 ├─► readTranscript()   (lib/traces/transcripts.js)
-│                                 └─► toTraces()         (lib/claude-code/traces.js)
+│                                 ├─► adapter.read()      (lib/<harness>/transcripts.js)
+│                                 └─► adapter.transform() (lib/<harness>/traces.js)
 │                                                        └─► TraceSummary[]
 └──────────────────────────────────────────────┘
                                                 │
@@ -100,19 +100,25 @@ Two public trace kinds exist: `turn` and `unattached`. Slash-command turns reuse
 ### File layout
 
 ```
-lib/traces/
+lib/adapters/
+  registry.js          ADAPTERS list; runTransform stamps harness + traceId prefix
+lib/<harness>/         one per harness: claude-code, codex, pi
+  index.js             adapter object: discover() / read() / transform()
   sessions.js          listSessions() — discover session files on disk, sorted by mtime desc
   transcripts.js       readTranscript() — JSONL reader, tolerant of partial writes
   traces.js            toTraces() — pure transformer; all shaping logic lives here
+lib/claude-code/
   trace-filters.js     record-level filters (e.g. drop synthetic <task-notification> rows)
-  store.js             mtime+size keyed cache; getAllTraces / getTracesForFile
+lib/traces/
+  store.js             mtime+size keyed cache across adapters; getAllTraces / getTracesForFile
   api-handler.js       tracesHandler / transcriptHandler — usable as raw or Connect middleware
+  types.d.ts           shared wire-format types
 bin/
   agent-profiler.js    Production CLI: HTTP server + static UI + /api/health
 ui/
   vite-plugin-transcript-api.ts   Dev/preview middleware (mounts /api/traces, /api/transcript)
   src/                            React app — pure view layer, never imports lib/traces/*
-  src/lib/trace-filters.ts        Span-level counterpart to lib/traces/trace-filters.js
+  src/lib/trace-filters.ts        Span-level counterpart to lib/claude-code/trace-filters.js
 ```
 
 Server-side code is JavaScript with `// @ts-check` JSDoc; the UI is TypeScript. The boundary is enforced by directory: anything under `ui/src/` runs in the browser and must not touch `node:fs`.

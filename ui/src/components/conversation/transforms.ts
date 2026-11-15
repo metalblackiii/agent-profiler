@@ -45,7 +45,7 @@ function collectDescendantModels(node: SpanNode): string[] {
   return [...seen];
 }
 
-// Keep in sync with `isStructuralSpan` in `lib/traces/traces.js` — that is
+// Keep in sync with `isStructuralSpan` in `lib/claude-code/traces.js` — that is
 // the authoritative definition. Inference spans are wrappers for an API
 // call, not user-facing tool work.
 export function countTools(n: SpanNode): number {
